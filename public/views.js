@@ -43,12 +43,20 @@ function sidebar(s) {
 
 function mobileWeek(s){
   const start=monday(s.date);
-  return `<div class="week">
+  // Adjacent weeks are visual previews. Only this week's dates are interactive.
+  const page=offset=>{
+    const selected=shift(s.date,offset);
+    const days=Array.from({length:7},(_,i)=>{
+      const d=shift(start,i+offset);
+      const label=`<small>${d===today()?'今':weekday(d)}</small><b>${dayOf(d)}</b>${dots(s,d)}`;
+      if(offset) return `<span class="week-day ${d===selected?'preview':''} ${d===today()?'is-today':''}">${label}</span>`;
+      return `<button data-act="date" data-id="${d}" class="week-day ${dayClass(s,d)}" aria-pressed="${d===selected}" aria-label="${d}">${label}</button>`;
+    }).join('');
+    return `<div class="week-page"${offset?' aria-hidden="true"':''}>${days}</div>`;
+  };
+  return `<div class="week" role="group" aria-label="选择日期，左右滑动切换周">
     ${navButton('shift',-7,'上一周','left')}
-    ${Array.from({length:7},(_,i)=>{
-      const d=shift(start,i);
-      return `<button data-act="date" data-id="${d}" class="${dayClass(s,d)}" aria-pressed="${d===s.date}" aria-label="${d}"><small>${d===today()?'今':weekday(d)}</small><b>${dayOf(d)}</b>${dots(s,d)}</button>`;
-    }).join('')}
+    <div class="week-window"><div class="week-track">${page(-7)}${page(0)}${page(7)}</div></div>
     ${navButton('shift',7,'下一周','chevron')}</div>`;
 }
 

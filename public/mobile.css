@@ -41,12 +41,19 @@
  .page-top{margin:21px 0 15px}
  .schedule{display:block}
  .schedule aside,.legend{display:none}
- .week{display:grid;grid-template-columns:24px repeat(7,minmax(0,1fr)) 24px;align-items:center;justify-items:center;background:white;border:1px solid var(--line);border-radius:14px;padding:9px 6px;gap:3px;margin-bottom:13px}
+ .week{display:grid;grid-template-columns:24px minmax(0,1fr) 24px;align-items:center;justify-items:center;background:white;border:1px solid var(--line);border-radius:14px;padding:9px 6px;gap:3px;margin-bottom:13px;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+ .week-window{width:100%;overflow:hidden;touch-action:pan-y pinch-zoom}
+ .week-track{display:flex;transform:translate3d(-100%,0,0);will-change:transform}
+ .week-page{flex:0 0 100%;min-width:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+ .week-page[aria-hidden]{pointer-events:none}
+ .week-day:focus-visible{outline-offset:-3px}
  .week .icon{width:23px}
- .week button:not(.icon){width:100%;height:59px;flex-direction:column;gap:4px;color:var(--ink);padding-bottom:4px}
- .week button b{font-size:16px}
- .week .selected b,.week .selected small{color:white}
- .week .dot{bottom:5px}
+ .week .week-page .week-day{display:flex;align-items:center;justify-content:center;position:relative;border-radius:10px;width:100%;height:59px;flex-direction:column;gap:4px;color:var(--ink);padding-bottom:4px}
+ .week-day b{font-size:16px}
+ .week .preview{background:var(--accent)}
+ .week .selected b,.week .selected small,.week .preview b,.week .preview small{color:white}
+ .week .dot{position:absolute;left:calc(50% - 2px);bottom:5px}
+ .week .preview .dot{background:white}
  .week small{font-size:12px}
  .date-nav>div{display:none}
  .small-select{display:block;width:auto;max-width:40%;height:34px;font-size:13px;color:#485676;padding:0 6px}
@@ -155,7 +162,7 @@
  .room-title{gap:5px}
  .room-title button{font-size:16px}
  .badge:before,.book .ico{display:none}
- .week{grid-template-columns:20px repeat(7,minmax(0,1fr)) 20px;padding:6px 2px}
+ .week{grid-template-columns:20px minmax(0,1fr) 20px;padding:6px 2px}
  .page-top>div{gap:7px}
  h1{font-size:20px}
  .date-nav .date-label span{display:none}

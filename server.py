@@ -72,10 +72,14 @@ def initialize(path):
                 purpose TEXT NOT NULL,
                 owner BLOB NOT NULL,
                 created TEXT NOT NULL,
+                phone TEXT NOT NULL DEFAULT '',
                 CHECK(0 <= start AND start < end AND end <= 1440)
             );
             CREATE INDEX IF NOT EXISTS schedule ON bookings(date, room, start);
         """)
+        db.execute("BEGIN IMMEDIATE")
+        if not any(col[1] == "phone" for col in db.execute("PRAGMA table_info(bookings)")):
+            db.execute("ALTER TABLE bookings ADD COLUMN phone TEXT NOT NULL DEFAULT ''")
         db.executemany("INSERT OR IGNORE INTO rooms VALUES (?,?,?,1)", [
             ("a103", "信息北楼", "A103"), ("a104", "信息北楼", "A104"),
             ("a106", "信息北楼", "A106"), ("c204", "信息南楼", "C204"),
@@ -116,15 +120,24 @@ def schedule(db, data, owner, admin):
     rooms = [dict(row, active=bool(row["active"])) for row in db.execute(
         "SELECT id, building, number, active FROM rooms ORDER BY building, number")]
     room = field(data, "room", "房间编号", 64, True)
-    sql = """SELECT id, room, date, start, end, name, purpose, owner = ? AS mine, created
+    sql = """SELECT id, room, date, start, end, name, purpose, owner = ? AS mine, created,
+                    phone <> '' AS hasPhone
              FROM bookings WHERE date BETWEEN ? AND ?"""
     args = [owner, first.isoformat(), last.isoformat()]
     if room:
         sql += " AND room = ?"
         args.append(room)
     rows = db.execute(sql + " ORDER BY date, start, room", args)
-    return {"rooms": rooms, "bookings": [dict(r, mine=bool(r["mine"])) for r in rows],
-            "admin": admin}
+    bookings = [dict(r, mine=bool(r["mine"]), hasPhone=bool(r["hasPhone"])) for r in rows]
+    return {"rooms": rooms, "bookings": bookings, "admin": admin}
+
+
+def contact(db, data):
+    bid = field(data, "id", "预约编号", 64, optional=True)
+    row = db.execute("SELECT phone FROM bookings WHERE id=?", (bid,)).fetchone()
+    if not row:
+        raise Problem("没有操作权限或记录已不存在。", "permission", 403)
+    return {"phone": row["phone"]}
 
 
 def edit_room(db, data, admin):
@@ -173,6 +186,11 @@ def edit_booking(db, data, owner, admin):
         raise Problem("请在当天范围内选择有效时段，结束时间须晚于开始时间。")
     name = field(data, "name", "预约人")
     purpose = field(data, "purpose", "事由", 60, True)
+    # A missing field from an older client preserves the number. An explicit "" clears it.
+    phone = field(data, "phone", "联系电话", 32, True) if "phone" in data else None
+    if phone and (not re.fullmatch(r"[0-9+() #转xX-]+", phone)
+                  or not 5 <= len(re.findall(r"[0-9]", phone)) <= 20):
+        raise Problem("请填写有效的联系电话，包含 5 至 20 位数字。")
     if not db.execute("SELECT 1 FROM rooms WHERE id=? AND active=1", (room,)).fetchone():
         raise Problem("该房间不存在或已停用。")
     # A single write transaction covers both the overlap check and the mutation.
@@ -184,13 +202,13 @@ def edit_booking(db, data, owner, admin):
         raise Problem("该房间在所选时段已有预约，请调整时间或更换房间。", "conflict", 409)
     values = (room, day.isoformat(), start, end, name, purpose)
     if bid:
-        db.execute("""UPDATE bookings SET room=?, date=?, start=?, end=?, name=?, purpose=?
-                      WHERE id=?""", (*values, bid))
+        db.execute("""UPDATE bookings SET room=?, date=?, start=?, end=?, name=?, purpose=?,
+                      phone=coalesce(?,phone) WHERE id=?""", (*values, phone, bid))
     else:
         bid = secrets.token_hex(16)
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-        db.execute("INSERT INTO bookings VALUES (?,?,?,?,?,?,?,?,?)",
-                   (bid, *values, owner, now))
+        db.execute("""INSERT INTO bookings (id,room,date,start,end,name,purpose,owner,created,phone)
+                      VALUES (?,?,?,?,?,?,?,?,?,?)""", (bid, *values, owner, now, phone or ""))
     return {"id": bid}
 
 
@@ -230,6 +248,8 @@ class RoomServer(ThreadingHTTPServer):
             if action == "list":
                 db.execute("BEGIN")
                 return schedule(db, data, owner, admin)
+            if action == "contact":
+                return contact(db, data)
             db.execute("BEGIN IMMEDIATE")
             if action == "room":
                 return edit_room(db, data, admin)

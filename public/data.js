@@ -33,8 +33,10 @@ export function demoData() {
   }));
   return args => {
     if (args.action==='list') return {rooms,bookings:bookings.filter(b=>b.date>=args.from && b.date<=args.to)
-        .sort((a,b)=>a.date.localeCompare(b.date)||a.start-b.start),admin:false};
+        .sort((a,b)=>a.date.localeCompare(b.date)||a.start-b.start)
+        .map(({phone,...b})=>({...b,hasPhone:!!phone})),admin:false};
     const index = bookings.findIndex(b=>b.id===args.id);
+    if (args.action==='contact') return {phone:bookings[index]?.phone||''};
     if (args.id && !bookings[index]?.mine) throw Error('只能修改本人的预约');
     if (args.action==='cancel') { bookings.splice(index,1); return {ok:true}; }
     if (args.action!=='save') throw Error('演示中不可管理场地');

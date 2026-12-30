@@ -117,13 +117,88 @@ class RoomTests(unittest.TestCase):
         mine, other = self.ok(self.query, to=self.first)["bookings"]
         self.assertEqual(mine["id"], saved["id"])
         self.assertEqual(set(mine), {"id", "room", "date", "start", "end", "name",
-                                     "purpose", "mine", "created"})
+                                     "purpose", "mine", "created", "hasPhone"})
+        self.assertIs(mine["hasPhone"], False)
         self.assertTrue(mine["mine"])
         self.assertFalse(other["mine"])
         self.assertEqual(mine["name"], "小甲")
         self.assertEqual(mine["purpose"], "讨论")
         self.assertTrue(mine["created"].endswith("Z"))
         self.assertEqual(self.ok(self.query, room="c204")["bookings"], [other])
+
+    def test_migrate_existing_bookings(self):
+        old = self.folder / "legacy.sqlite3"
+        with closing(sqlite3.connect(old)) as db, db:
+            db.execute("""CREATE TABLE bookings (
+                id TEXT PRIMARY KEY, room TEXT NOT NULL REFERENCES rooms(id),
+                date TEXT NOT NULL, start INTEGER NOT NULL, end INTEGER NOT NULL,
+                name TEXT NOT NULL, purpose TEXT NOT NULL, owner BLOB NOT NULL,
+                created TEXT NOT NULL, CHECK(0 <= start AND start < end AND end <= 1440))""")
+            db.execute("""INSERT INTO bookings VALUES
+                       ('old','a104',?,540,600,'小甲','原预约',?, '2026-01-01T00:00:00Z')""",
+                       (self.first, bytes(32)))
+        initialize(old)
+        self.http.database = old
+        saved, = self.ok(self.query)["bookings"]
+        self.assertEqual((saved["id"], saved["purpose"], saved["created"]),
+                         ("old", "原预约", "2026-01-01T00:00:00Z"))
+        self.assertIs(saved["hasPhone"], False)
+        request = {"action": "contact", "id": "old"}
+        self.assertEqual(self.ok(request), {"phone": ""})
+        self.ok(self.booking, id="old", admin="管理", phone="12345")
+        initialize(old)
+        self.assertEqual(self.ok(request), {"phone": "12345"})
+        self.fail("conflict", self.booking)
+
+    def test_contact_is_single_record_only(self):
+        phone = "+86 (0532) 1234-5678 转123"
+        bid = self.ok(self.booking, phone="  " + phone + "  ")["id"]
+        second = self.ok(self.booking, date=self.second, phone="54321")["id"]
+        other = "b2" * 32
+        for role in ({}, {"device": other}, {"admin": "管理"}):
+            result = self.ok(self.query, **role)
+            self.assertEqual(len(result["bookings"]), 2)
+            for row in result["bookings"]:
+                self.assertIs(row["hasPhone"], True)
+                self.assertNotIn("phone", row)
+            body = json.dumps(result, ensure_ascii=False)
+            self.assertNotIn(phone, body)
+            self.assertNotIn("54321", body)
+        request = {"action": "contact", "id": bid}
+        self.assertEqual(self.ok(request, device=other), {"phone": phone})
+        self.assertEqual(self.ok(request, id=second, admin="管理"), {"phone": "54321"})
+        self.fail("access", request, code="")
+        self.fail("access", request, code="错误", admin="管理")
+        self.fail("permission", request, admin="错误")
+        self.fail("validation", request, device="无效")
+        self.fail("permission", request, id="unknown")
+        self.fail("permission", {"action": "contact"})
+        self.fail("validation", request, id=[bid, second])
+        self.ok({"action": "cancel", "id": bid})
+        self.fail("permission", request)
+
+    def test_edit_phone_and_legacy_clients(self):
+        bid = self.ok(self.booking, phone="12345#12")["id"]
+        request = {"action": "contact", "id": bid}
+        self.ok(self.booking, id=bid, purpose="更新事由")
+        self.ok(self.booking, id=bid, device="b2" * 32, admin="管理")
+        self.fail("permission", self.booking, id=bid, device="b2" * 32, phone="")
+        self.assertEqual(self.ok(request), {"phone": "12345#12"})
+        for number in ("12345", "12345x123", "12345X123", "1" * 20 + "-" * 12, "", "   "):
+            with self.subTest(number=number):
+                self.ok(self.booking, id=bid, phone=number)
+                self.assertEqual(self.ok(request), {"phone": number.strip()})
+                self.assertIs(self.ok(self.query)["bookings"][0]["hasPhone"], bool(number.strip()))
+
+    def test_invalid_phone_not_saved(self):
+        bid = self.ok(self.booking, phone="12345")["id"]
+        for number in (None, 12345, True, [], {}, "1234", "++-#", "1" * 21, "1" * 20 + "-" * 13,
+                       "12345a", "12345\n67", "12345.6", "12345/6", "１２３４５", "12345（6）"):
+            with self.subTest(number=number):
+                self.fail("validation", self.booking, date=self.second, phone=number)
+                self.fail("validation", self.booking, id=bid, phone=number)
+        self.assertEqual(len(self.ok(self.query)["bookings"]), 1)
+        self.assertEqual(self.ok({"action": "contact", "id": bid}), {"phone": "12345"})
 
     def test_time_boundaries_and_atomic_edits(self):
         current = self.ok(self.booking)["id"]

@@ -44,6 +44,9 @@ create table if not exists room_private.bookings (
   )
 );
 create index if not exists booking_day_idx on room_private.bookings (day, starts);
+-- 旧预约保留空号码。只在通过群口令验证后按单条预约 ID 读取。
+alter table room_private.bookings add column if not exists phone text not null default ''
+  check (char_length(phone) <= 32);
 
 alter table room_private.settings enable row level security;
 alter table room_private.rooms enable row level security;
@@ -97,6 +100,7 @@ declare
   end_min integer;
   person text;
   reason text;
+  contact_number text;
   building_name text;
   room_number text;
   denied constant jsonb := '{"error":"没有操作权限或记录已不存在","kind":"permission"}';
@@ -140,12 +144,17 @@ begin
       'bookings', coalesce((
         select jsonb_agg(jsonb_build_object(
           'id', b.id, 'room', b.room, 'date', b.day, 'start', b.starts, 'end', b.ends,
-          'name', b.name, 'purpose', b.purpose, 'mine', b.device_hash = token, 'created', b.created
+          'name', b.name, 'purpose', b.purpose, 'mine', b.device_hash = token, 'created', b.created,
+          'hasPhone', b.phone <> ''
         ) order by b.day, b.starts, b.room)
         from room_private.bookings b
         where b.day between first_day and last_day and (room_id is null or b.room = room_id)
       ), '[]'::jsonb)
     );
+  elsif op = 'contact' then
+    select b.phone into contact_number from room_private.bookings b where b.id = item_id;
+    if not found then return denied; end if;
+    return jsonb_build_object('phone',contact_number);
   elsif op = 'cancel' then
     delete from room_private.bookings b
     where b.id = item_id and (is_admin or b.device_hash = token);
@@ -195,14 +204,23 @@ begin
        or person ~ '[[:cntrl:]]' or reason ~ '[[:cntrl:]]' then
       return '{"error":"预约人限 1 至 24 字，事由最多 60 字","kind":"validation"}';
     end if;
+    -- 旧版客户端不传 phone，改约时保留。传空字符串表示主动清除。
+    if payload ? 'phone' then
+      contact_number := regexp_replace(payload->>'phone', '^[[:space:]　]+|[[:space:]　]+$', '', 'g');
+      if jsonb_typeof(payload->'phone') is distinct from 'string'
+         or char_length(contact_number) > 32 or contact_number ~ '[^0-9+() #转xX-]'
+         or (contact_number <> '' and char_length(regexp_replace(contact_number, '[^0-9]', '', 'g')) not between 5 and 20) then
+        return '{"error":"联系电话须含 5 至 20 位数字，也可留空","kind":"validation"}';
+      end if;
+    end if;
     perform 1 from room_private.rooms r where r.id = room_id and r.active for share;
     if not found then return '{"error":"房间不存在或已停用","kind":"validation"}'; end if;
     if item_id is null then
-      insert into room_private.bookings (room, day, starts, ends, name, purpose, device_hash)
-      values (room_id, first_day, start_min, end_min, person, reason, token) returning id into item_id;
+      insert into room_private.bookings (room, day, starts, ends, name, purpose, phone, device_hash)
+      values (room_id, first_day, start_min, end_min, person, reason, coalesce(contact_number,''), token) returning id into item_id;
     else
       update room_private.bookings b set room = room_id, day = first_day, starts = start_min,
-        ends = end_min, name = person, purpose = reason
+        ends = end_min, name = person, purpose = reason, phone = coalesce(contact_number,b.phone)
       where b.id = item_id and b.day >= (now() at time zone 'Asia/Shanghai')::date
         and (is_admin or b.device_hash = token);
       if not found then return denied; end if;

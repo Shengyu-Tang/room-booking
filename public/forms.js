@@ -10,17 +10,40 @@ export function popup(title,content) {
   if (!modal.open) modal.showModal();
   modal.scrollTop=0;
 }
+
+export function validPhone(value) {
+  if (typeof value!=='string') return false;
+  const phone=value.trim();
+  if (!phone) return true;
+  if (phone.length>32 || /[^0-9+() #转xX-]/.test(phone)) return false;
+  const count=phone.replace(/\D/g,'').length;
+  return count>=5 && count<=20;
+}
+
+function phoneDetail(b) {
+  if (!b.hasPhone) return '未填写';
+  if (!b.phone) return b.contactError
+    ? `加载失败 <button type="button" class="link" data-act="detail" data-id="${e(b.id)}">重试</button>`
+    : '加载中…';
+  const main=b.phone.split(/[转#xX]/,1)[0].replace(/[^0-9+]/g,'');
+  const digits=main.replace(/\D/g,'');
+  if (!digits) return e(b.phone);
+  const number=(main.startsWith('+')?'+':'')+digits;
+  return `<a class="phone-link" href="tel:${number}">${e(b.phone)}</a>`;
+}
+
 export function details(s,b) {
   const r=findRoom(s,b.room);
   const row=(key,val)=>`<div><dt>${key}</dt><dd>${e(val)}</dd></div>`;
   const manage=b.mine||s.admin;
   popup('预约详情',`<div class="detail-room">${img(r)}<h3>${roomName(r)}</h3></div>
     <dl>${row('日期',b.date+'  周'+weekday(b.date))}${row('时段',span(b))}${row('预约人',b.name)}
+      <div><dt>联系电话</dt><dd aria-live="polite">${phoneDetail(b)}</dd></div>
       ${row('预约事由',b.purpose||'未填写')}</dl>
       ${!manage?'<p class="sub">如需调整，请联系预约人或管理员。</p>':''}
       <div class="actions">
         ${manage&&(s.admin||b.date>=today())?`<button class="danger-text" data-act="cancel" data-id="${e(b.id)}">取消预约</button>`:''}
-        ${manage&&b.date>=today()?`<button class="primary" data-act="edit" data-id="${e(b.id)}">${icon('edit')}修改预约</button>`:
+        ${manage&&b.date>=today()?`<button class="primary" data-act="edit" data-id="${e(b.id)}" ${b.hasPhone&&!b.phone?'disabled':''}>${icon('edit')}修改预约</button>`:
         `<button class="outline" data-act="close">关闭</button>`}</div>`);
 }
 
@@ -43,8 +66,10 @@ export function bookingForm(s,b) {
     </div>
     <div id="availability" aria-live="polite"></div>
     <label>预约人<input autocomplete="name" name="name" maxlength="24" required placeholder="请填写真实姓名" value="${e(b.name)}"></label>
+    <label>联系电话 <small>选填，持群口令者可在详情中查看</small>
+      <input name="phone" type="tel" maxlength="32" autocomplete="tel" placeholder="手机或座机，分机可写「转 123」" value="${e(b.phone)}"></label>
     <label>预约事由 <small>选填</small><input name="purpose" maxlength="60" placeholder="例如，项目会议" value="${e(b.purpose)}"></label>
-    <div class="sub">群成员可见以上信息，请勿填写敏感内容。改约或取消请使用本浏览器。</div>
+    <div class="sub">请勿在事由中填写敏感内容。改约或取消请使用本浏览器。</div>
     <div class="actions"><button class="outline" type="button" data-act="close">返回</button>
       <button class="primary" type="submit" disabled>${b.id?'保存修改':'确认预约'}</button></div>
   </form>`);
@@ -101,8 +126,8 @@ export function roomForm(r={active:true}) {
 
 export function help(){
   popup('使用帮助',`<div class="guide">
-    <h3>怎样预约？</h3><p>选日期和房间，点「预约」或空闲时间条。可选全天、上午、下午、晚上，也可按 15 分钟调整起止时间。全天指当天 00:00 至 24:00。</p>
-    <h3>怎样查看预约人？</h3><p>点预约记录查看姓名和事由。「预约查询」支持按时间范围、房间号、姓名或事由筛选。</p>
+    <h3>怎样预约？</h3><p>在手机上左右滑动日期栏即可切换周。选日期和房间，点「预约」或空闲时间条。可选全天、上午、下午、晚上，也可按 15 分钟调整起止时间。全天指当天 00:00 至 24:00。</p>
+    <h3>怎样联系预约人？</h3><p>点预约记录查看姓名和事由。联系电话选填，持有群口令的人可以在预约详情里查看。点击号码可拨打主号，接通后再输入分机。「预约查询」支持按时间范围、房间号、姓名或事由筛选。</p>
     <h3>怎样改约或取消？</h3><p>在原浏览器打开「我的预约」并选择记录。换设备、清空浏览器数据或使用无痕模式后，请联系管理员处理。</p>
     <h3>如何放到手机桌面？</h3><p>在手机系统浏览器打开，在分享或菜单中选择「添加到主屏幕」。若提示输入口令，请使用群内口令。不同浏览器和桌面快捷方式可能不共享记录归属。</p>
     <h3>群口令可以分享吗？</h3><p>仅限群内使用。姓名由预约人填写，系统不核验真实身份。公用设备请退出登录。</p></div>`);

@@ -1,16 +1,19 @@
 import {icon} from './icons.js';
 import {today, shift, monday, span, esc as e, demoData, store, request, randomId, local} from './data.js';
 import {view, results, findRoom, roomName} from './views.js';
-import {$, popup, details, presets, bookingForm, formData, candidate, availability, manager, roomForm, help} from './forms.js';
+import {$, popup, details, presets, bookingForm, formData, candidate, availability, manager, roomForm, help, validPhone} from './forms.js';
+import {installWeekSwipe} from './week.js';
 
 const gate=$('#gate'), shell=$('#shell'), modal=$('#modal'), main=$('#main');
 for (const el of document.querySelectorAll('[data-icon]')) el.innerHTML=icon(el.dataset.icon);
 const defaultFilters = (d=today())=>({from:d,to:shift(d,29),q:'',room:''});
 const init=()=>({tab:'day',date:today(),room:'',filters:defaultFilters(),rooms:[],bookings:[],admin:'',demo:null});
 let s=init(), code='', device='', person='', generation=0, checkId=0, lastSync=0, toastTimer, saving=false;
+let loadedRange=null, detailItem=null, syncTimer;
+const weeks=installWeekSwipe(main,step=>day(shift(s.date,step*7)));
 const api=args=>s.demo?Promise.resolve().then(()=>s.demo(args)):request({code,device,admin:s.admin,...args});
 const record=id=>s.bookings.find(b=>b.id===id);
-const close=()=>{ modal.close(); modal.replaceChildren(); checkId++; };
+const close=()=>{ modal.close(); modal.replaceChildren(); detailItem=null; checkId++; };
 function toast(text) {
   const el=$('#toast');
   el.textContent=text; el.hidden=false;
@@ -25,6 +28,12 @@ function formError(error){
 function bounds() {
   if (s.tab!=='day') return {from:s.filters.from,to:s.filters.to};
   const from=monday(s.date.slice(0,8)+'01');
+  if(matchMedia('(max-width:820px)').matches){
+    const start=monday(s.date);
+    const before=shift(start,-21), after=shift(start,27), end=shift(from,41);
+    // Keep the six calendar rows and at least three weeks on either side.
+    return {from:before<from?before:from, to:after>end?after:end};
+  }
   return {from,to:shift(from,41)};
 }
 function status(label,stale=false) {
@@ -45,6 +54,7 @@ function draw() {
 function logout(message='') {
   if(!s.demo){store.set('code','');store.set('person','');}
   generation++; close(); s=init(); code=''; device=''; person=''; lastSync=0;
+  loadedRange=null; clearTimeout(syncTimer);
   main.replaceChildren(); shell.hidden=true; gate.hidden=false;
   $('#gate-error').textContent=message;
   $('#code').value=''; $('#code').type='password';
@@ -53,6 +63,7 @@ function logout(message='') {
 }
 
 async function refresh({silent=false,enter=false}={}) {
+  clearTimeout(syncTimer);
   const current=++generation;
   const range=bounds();
   const signature=JSON.stringify([s.rooms,s.bookings]);
@@ -61,6 +72,9 @@ async function refresh({silent=false,enter=false}={}) {
   try {
     const data=await api({action:'list',...range});
     if(current!==generation) return false;
+    // Don't replace the DOM under a finger during a swipe.
+    if(silent && weeks.busy) { syncTimer=setTimeout(syncIfNeeded,450); return false; }
+    loadedRange=range;
     lastSync=Date.now();
     if(!s.demo&&!device) return false;
     if(!silent||$('#network')?.textContent||signature!==JSON.stringify([data.rooms,data.bookings])){
@@ -81,7 +95,7 @@ async function refresh({silent=false,enter=false}={}) {
     if(err.kind==='access') { logout(err.message); return false; }
     if(err.kind==='permission'&&s.admin) { s.admin=''; close(); toast('管理权限已失效'); return refresh(); }
     if(!silent){
-      s.bookings=[]; draw();
+      loadedRange=null; s.bookings=[]; draw();
       const content=$('.schedule')||$('#results');
       if(content) content.replaceChildren();
     }
@@ -122,16 +136,44 @@ function updatePage(tab) {
 }
 function day(date) {
   if(!/^\d{4}-\d\d-\d\d$/.test(date) || date<'1901-01-01'||date>'9998-12-31') return toast('请选择有效日期');
-  const {from,to}=bounds();
+  const mobile=matchMedia('(max-width:820px)').matches;
+  const cached=s.tab==='day' && loadedRange && date>=loadedRange.from && date<=loadedRange.to;
+  const sameMonth=date.slice(0,7)===s.date.slice(0,7);
   s.date=date;
-  if (s.tab==='day'&&date>=from&&date<=to&&date.slice(0,7)===shift(from,10).slice(0,7)&&!$('#network')?.textContent&&!main.classList.contains('pending')) {
-    draw(); return refresh({silent:true});
+  if (cached && (mobile||sameMonth) && !$('#network')?.textContent&&!main.classList.contains('pending')) {
+    generation++;
+    draw();
+    clearTimeout(syncTimer);
+    if(mobile) {
+      syncTimer=setTimeout(()=>{if(s.tab==='day'&&!shell.hidden) refresh({silent:true});},360);
+      return;
+    }
+    return refresh({silent:true});
   }
   return updatePage('day');
 }
 function openQuery(room) {
   s.filters=defaultFilters(s.date); s.filters.room=room;
   return updatePage('query');
+}
+
+async function showDetails(id) {
+  const item=record(id);
+  if(!item) return close();
+  detailItem={...item};
+  details(s,detailItem);
+  if(!item.hasPhone) return;
+  const panel=modal.querySelector('.detail-room');
+  try {
+    const {phone}=await api({action:'contact',id});
+    if(!panel.isConnected) return;
+    detailItem.phone=phone;
+    detailItem.hasPhone=!!phone;
+  } catch {
+    if(!panel.isConnected) return;
+    detailItem.contactError=true;
+  }
+  details(s,detailItem);
 }
 
 let availabilitySource;
@@ -189,6 +231,7 @@ async function submit(form) {
     if(form.id==='booking') {
       const b=candidate();
       if(!b.name) throw Error('请填写预约人姓名');
+      if(!validPhone(b.phone)) throw Error('请填写有效的联系电话，含 5 至 20 位数字，或将号码留空。');
       await api({action:'save',...b});
       person=b.name;
       if(!s.demo&&store.get('code')) store.set('person',person);
@@ -200,7 +243,7 @@ async function submit(form) {
       if(!values.admin) throw Error('请输入管理口令');
       const data=await api({action:'list',...bounds(),admin:values.admin});
       if(!data.admin) throw Error('管理口令不正确');
-      s.admin=values.admin; s.rooms=data.rooms; s.bookings=data.bookings;
+      s.admin=values.admin; s.rooms=data.rooms; s.bookings=data.bookings; loadedRange=bounds();
       generation++; draw(); manager(s);
     } else if(form.id==='roomForm') {
       await api({...values,active:form.elements.active.checked,action:'room'});
@@ -246,7 +289,7 @@ const actions={
     const d=shift(first,id==='1'?32:-1).slice(0,8)+'01';
     return day(d);
   },
-  date:day,shift:n=>day(shift(s.date,Number(n))),today:()=>day(today()),
+  date:day,shift:n=>Math.abs(n)===7?weeks.turn(Number(n)/7):day(shift(s.date,Number(n))),today:()=>day(today()),
   filter:id=>{s.room=id;draw();},roomQuery:openQuery,
   range(id) {
     const start=id==='3'?shift(today(),-29):id==='0'?s.date:today();
@@ -265,8 +308,8 @@ const actions={
     return checkSlot();
   },
   retry:()=>checkSlot(true),
-  detail:id=>record(id)?details(s,record(id)):close(),
-  edit:id=>record(id)?beginBooking(null,null,record(id)):close(),
+  detail:showDetails,
+  edit:id=>detailItem?.id===id?beginBooking(null,null,detailItem):close(),
   cancel(id) {
     const b=record(id);
     if(!b) return close();
@@ -319,7 +362,7 @@ document.addEventListener('change',ev=>{
 });
 modal.addEventListener('cancel',ev=>{ev.preventDefault();if(!saving) close();});
 function syncIfNeeded(){
-  if(!shell.hidden&&!document.hidden&&!s.demo&&!modal.open&&!saving&&
+  if(!shell.hidden&&!document.hidden&&!s.demo&&!modal.open&&!saving&&!weeks.busy&&
     !main.classList.contains('pending')&&Date.now()-lastSync>5000) refresh({silent:true});
 }
 setInterval(syncIfNeeded,30000);

@@ -58,6 +58,7 @@ def run():
     room = next((r for r in initial["rooms"] if r["active"] and r["id"] not in busy), None)
     check(room, "No empty room on selected day. No writes attempted.")
     booking = dict(room=room["id"], date=day, start=540, end=600, name="联调测试", purpose=marker)
+    phone = "+1 (202) 555-0148 转 123"
     print(f"PASS access and room list ({len(initial['rooms'])} rooms). Test date {day}.", flush=True)
 
     def records(device, **extra):
@@ -70,7 +71,7 @@ def run():
 
     def reserve(device):
         start.wait()
-        return rpc(device, "save", **booking)
+        return rpc(device, "save", **booking, phone=phone)
 
     def clean():
         # Recover even after a write succeeded but its HTTP response was lost.
@@ -94,6 +95,18 @@ def run():
         check(len(saved) == 1 and saved[0]["id"] == item and saved[0]["mine"] is True,
               "Booking ownership mismatch.")
         print("PASS simultaneous requests: one success, one conflict.")
+        check(saved[0].get("hasPhone") is True and "phone" not in saved[0],
+              "Unexpected contact data in schedule.")
+        check(rpc(other, "contact", id=item, code="invalid").get("kind") == "access",
+              "Contact visible without group access.")
+        check(rpc(other, "contact", id=item) == {"phone": phone}, "Contact lookup failed.")
+        check(rpc(owner, "save", **booking, id=item, phone="123").get("kind") == "validation",
+              "Invalid phone was accepted.")
+        check(rpc(owner, "save", **booking, id=item).get("id") == item, "Legacy edit failed.")
+        check(rpc(other, "contact", id=item) == {"phone": phone}, "Legacy edit cleared contact.")
+        check(rpc(owner, "save", **booking, id=item, phone="").get("id") == item, "Clear failed.")
+        check(rpc(other, "contact", id=item) == {"phone": ""}, "Phone not cleared.")
+        print("PASS contact validation, single-record access, legacy edit and explicit removal.")
         edited = rpc(other, "save", **{**booking, "id": item, "start": 555})
         check(edited.get("kind") == "permission", "Non-owner edit was not rejected.")
         deleted = rpc(other, "cancel", id=item)

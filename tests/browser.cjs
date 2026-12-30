@@ -15,6 +15,8 @@ const code = randomBytes(10).toString('hex');
 const admin = randomBytes(24).toString('hex');
 const person = '顾老师';
 const purpose = '项目讨论';
+const contact = '+1 (202) 555-0148 转 123';
+const dial = 'tel:+12025550148';
 const room = 'a103';
 const errors = [];
 
@@ -104,6 +106,13 @@ async function bookingForm(page) {
   return form;
 }
 
+async function checkContact(page) {
+  const link = page.locator('dialog[open] a.phone-link');
+  await link.waitFor();
+  assert.equal(await link.innerText(), contact, '预约详情未显示完整联系电话');
+  assert.equal(await link.getAttribute('href'), dial, '拨号链接应只含主号');
+}
+
 async function smoke(browser, url) {
   const desktop = await openPage(browser, url, false);
   const form = await bookingForm(desktop);
@@ -115,8 +124,25 @@ async function smoke(browser, url) {
   await form.locator('[name="name"]').fill(person);
   await form.locator('[name="purpose"]').fill(purpose);
   await form.locator('#availability.good').waitFor();
+  const tel = form.locator('input[type="tel"][name="phone"]');
+  assert.equal(await tel.inputValue(), '');
+  await tel.fill(contact);
   await capture(desktop, 'desktop-form');
-  const saved = await mutation(desktop, 'save', form.getByRole('button', {name: '确认预约'}));
+  const submit = form.getByRole('button', {name: '确认预约'});
+  const saves = [];
+  const trackSave = req => {
+    if (req.method() === 'POST' && req.postDataJSON()?.action === 'save') saves.push(req.url());
+  };
+  desktop.on('request', trackSave);
+  for (const bad of ['1234', '123456789012345678901', '12345.6789']) {
+    await tel.fill(bad);
+    await submit.click();
+    await desktop.locator('dialog[open] #form-error').filter({hasText: /电话|号码/}).waitFor();
+    assert.equal(saves.length, 0, '无效联系电话不应发出保存请求');
+  }
+  desktop.off('request', trackSave);
+  await tel.fill(contact);
+  const saved = await mutation(desktop, 'save', submit);
   assert.ok(saved.id);
   const event = '.event[data-id="' + saved.id + '"]';
   await desktop.locator(event + '.mine').waitFor();
@@ -125,6 +151,7 @@ async function smoke(browser, url) {
   const phone = await openPage(browser, url, true);
   await phone.locator(event + ':not(.mine)').waitFor();
   assert.match(await phone.locator(event).innerText(), new RegExp(person));
+  assert.ok(!(await phone.locator('#shell').innerText()).includes(contact), '日程不应显示联系电话');
   await capture(phone, 'mobile-day');
   await phone.locator('[data-act="tab"][data-id="query"]').click();
   await phone.locator('[data-act="range"][data-id="0"]').click();
@@ -134,12 +161,15 @@ async function smoke(browser, url) {
   const found = phone.locator('.result[data-id="' + saved.id + '"]');
   await found.waitFor();
   const text = await found.innerText();
+  assert.ok(!text.includes(contact), '查询列表不应显示联系电话');
   for (const value of [date, room.toUpperCase(), person, purpose]) {
     assert.ok(text.includes(value), '手机查询结果缺少 ' + value);
   }
   await capture(phone, 'mobile-query');
   await found.click();
   await phone.locator('dialog[open] .detail-room').waitFor();
+  await checkContact(phone);
+  await capture(phone, 'mobile-details');
   assert.equal(await phone.locator('dialog [data-act="cancel"], dialog [data-act="edit"]').count(), 0);
   await phone.locator('dialog .modal-head [data-act="close"]').click();
   await phone.locator('[data-act="tab"][data-id="day"]').click();
@@ -153,11 +183,14 @@ async function smoke(browser, url) {
   await desktop.locator('[data-act="tab"][data-id="mine"]').click();
   await desktop.locator('.result[data-id="' + saved.id + '"]').click();
   await desktop.locator('dialog [data-act="edit"]').click();
+  assert.equal(await tel.inputValue(), contact, '编辑预约时应回填原联系电话');
   await desktop.getByRole('button', {name:'全天', exact:true}).click();
   await desktop.locator('#availability.good').waitFor();
   await mutation(desktop, 'save', desktop.getByRole('button', {name:'保存修改'}));
   await desktop.locator(event).filter({hasText:'全天'}).waitFor();
   await desktop.locator(event).click();
+  await checkContact(desktop);
+  console.log('通过：无效号码拦截、跨浏览器查看联系电话、分机只拨主号、改约保留电话。');
   await desktop.locator('dialog [data-act="cancel"]').click();
   const cancelled = await mutation(desktop, 'cancel', desktop.locator('[data-act="confirmCancel"]'));
   assert.equal(cancelled.ok, true);
