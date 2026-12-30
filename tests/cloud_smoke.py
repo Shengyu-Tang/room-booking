@@ -83,6 +83,9 @@ def run():
         check(not records(devices[0]), "A test record remains.")
 
     try:
+        for missing in ({}, {"phone": "   "}, {"phone": None}):
+            check(rpc(devices[0], "save", **booking, **missing).get("kind") == "validation",
+                  "Missing phone was accepted for a new booking.")
         with ThreadPoolExecutor(max_workers=len(devices)) as pool:
             results = list(pool.map(reserve, devices))
         winners = [i for i, result in enumerate(results) if result.get("id")]
@@ -102,16 +105,19 @@ def run():
         check(rpc(other, "contact", id=item) == {"phone": phone}, "Contact lookup failed.")
         check(rpc(owner, "save", **booking, id=item, phone="123").get("kind") == "validation",
               "Invalid phone was accepted.")
-        check(rpc(owner, "save", **booking, id=item).get("id") == item, "Legacy edit failed.")
-        check(rpc(other, "contact", id=item) == {"phone": phone}, "Legacy edit cleared contact.")
-        check(rpc(owner, "save", **booking, id=item, phone="").get("id") == item, "Clear failed.")
-        check(rpc(other, "contact", id=item) == {"phone": ""}, "Phone not cleared.")
-        print("PASS contact validation, single-record access, legacy edit and explicit removal.")
-        edited = rpc(other, "save", **{**booking, "id": item, "start": 555})
+        check(rpc(owner, "save", **booking, id=item).get("kind") == "validation",
+              "Phone omitted from edit was accepted.")
+        check(rpc(owner, "save", **booking, id=item, phone="").get("kind") == "validation",
+              "Empty phone was accepted.")
+        check(rpc(other, "contact", id=item) == {"phone": phone}, "Rejected edit changed contact.")
+        check(rpc(owner, "save", **booking, id=item, phone=phone).get("id")==item,
+              "Owner edit failed.")
+        print("PASS required phone on creation and edit, single-record access and owner edit.")
+        edited = rpc(other, "save", **{**booking, "id": item, "start": 555, "phone": phone, "mine": True})
         check(edited.get("kind") == "permission", "Non-owner edit was not rejected.")
         deleted = rpc(other, "cancel", id=item)
         check(deleted.get("kind") == "permission", "Non-owner cancellation was not rejected.")
-        adjacent = rpc(other, "save", **{**booking, "start": 600, "end": 660})
+        adjacent = rpc(other, "save", **{**booking, "start": 600, "end": 660, "phone": phone})
         check(adjacent.get("id") and adjacent["id"] != item, "Adjacent booking failed.")
         rows = records(other, admin=codes["admin_code"])
         check(sorted((b["start"], b["end"], b["mine"]) for b in rows) ==

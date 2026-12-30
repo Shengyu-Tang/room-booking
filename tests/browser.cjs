@@ -113,9 +113,20 @@ async function checkContact(page) {
   assert.equal(await link.getAttribute('href'), dial, '拨号链接应只含主号');
 }
 
+async function checkProfile(form, name, number, reason) {
+  assert.equal(await form.locator('[name="name"]').inputValue(), name, reason + '（姓名）');
+  assert.equal(await form.locator('[name="phone"]').inputValue(), number, reason + '（联系电话）');
+}
+
+async function checkNewProfile(page, name, number, reason) {
+  await checkProfile(await bookingForm(page), name, number, reason);
+  await page.locator('dialog .modal-head [data-act="close"]').click();
+}
+
 async function smoke(browser, url) {
   const desktop = await openPage(browser, url, false);
   const form = await bookingForm(desktop);
+  await checkProfile(form, '', '', '首次预约不应预填个人资料');
   const date = await form.locator('[name="date"]').inputValue();
   assert.match(date, /^\d{4}-\d{2}-\d{2}$/);
   const start = Number(await form.locator('[name="start"]').inputValue());
@@ -125,28 +136,41 @@ async function smoke(browser, url) {
   await form.locator('[name="purpose"]').fill(purpose);
   await form.locator('#availability.good').waitFor();
   const tel = form.locator('input[type="tel"][name="phone"]');
-  assert.equal(await tel.inputValue(), '');
-  await tel.fill(contact);
-  await capture(desktop, 'desktop-form');
+  assert.ok(await tel.evaluate(input => input.required), '联系电话应为必填项');
   const submit = form.getByRole('button', {name: '确认预约'});
   const saves = [];
   const trackSave = req => {
     if (req.method() === 'POST' && req.postDataJSON()?.action === 'save') saves.push(req.url());
   };
   desktop.on('request', trackSave);
-  for (const bad of ['1234', '123456789012345678901', '12345.6789']) {
+  await submit.click();
+  assert.ok(await tel.evaluate(input => input.validity.valueMissing), '应通过表单校验阻止空电话提交');
+  assert.equal(saves.length, 0, '空电话不应发出保存请求');
+  for (const bad of ['   ', '1234', '123456789012345678901', '12345.6789']) {
     await tel.fill(bad);
     await submit.click();
     await desktop.locator('dialog[open] #form-error').filter({hasText: /电话|号码/}).waitFor();
     assert.equal(saves.length, 0, '无效联系电话不应发出保存请求');
   }
   desktop.off('request', trackSave);
+  await desktop.locator('dialog .modal-head [data-act="close"]').click();
+  await checkNewProfile(desktop, '', '', '未保存的姓名和无效号码不应被记住');
+  await desktop.reload();
+  const retry = await bookingForm(desktop);
+  await checkProfile(retry, '', '', '刷新后不应恢复未成功提交的资料');
+  await retry.locator('[name="name"]').fill(person);
+  await retry.locator('[name="purpose"]').fill(purpose);
   await tel.fill(contact);
+  await retry.locator('#availability.good').waitFor();
+  await capture(desktop, 'desktop-form');
   const saved = await mutation(desktop, 'save', submit);
   assert.ok(saved.id);
   const event = '.event[data-id="' + saved.id + '"]';
   await desktop.locator(event + '.mine').waitFor();
   await capture(desktop, 'desktop-day');
+  await desktop.reload();
+  await desktop.locator(event + '.mine').waitFor();
+  await checkNewProfile(desktop, person, contact, '刷新后应预填上次成功预约的资料');
 
   const phone = await openPage(browser, url, true);
   await phone.locator(event + ':not(.mine)').waitFor();
@@ -175,6 +199,7 @@ async function smoke(browser, url) {
   await phone.locator('[data-act="tab"][data-id="day"]').click();
   const duplicate = await bookingForm(phone);
   assert.equal(await duplicate.locator('[name="date"]').inputValue(), date);
+  await checkProfile(duplicate, '', '', '查看他人预约后不应将其资料填入自己的预约');
   await duplicate.locator('[name="name"]').fill('周老师');
   await phone.locator('#availability.bad').filter({hasText: person}).waitFor();
   assert.ok(await duplicate.locator('[type="submit"]').isDisabled(), '冲突时仍能提交');
@@ -199,9 +224,37 @@ async function smoke(browser, url) {
   await phone.locator('#shell .cards .card').first().waitFor();
   assert.equal(await phone.locator(event).count(), 0, '手机刷新后仍显示已取消的预约');
   await capture(phone, 'mobile-cancelled');
+
+  // A distinct device creates a second booking for the desktop administrator to edit.
+  const otherPerson = '周老师';
+  const otherContact = '+1 (202) 555-0176';
+  const otherForm = await bookingForm(phone);
+  await checkProfile(otherForm, '', '', '另一浏览器刷新后不应继承预约人的资料');
+  await otherForm.locator('[name="name"]').fill(otherPerson);
+  await otherForm.locator('[name="phone"]').fill(otherContact);
+  await otherForm.locator('#availability.good').waitFor();
+  const other = await mutation(phone, 'save', otherForm.getByRole('button', {name: '确认预约'}));
+  const otherEvent = '.event[data-id="' + other.id + '"]';
+  await phone.locator(otherEvent + '.mine').waitFor();
+  await phone.locator('[data-act="more"]').click();
+  await phone.locator('[data-act="forgetContact"]').click();
+  await phone.reload();
+  await phone.locator(otherEvent + '.mine').waitFor();
+  await checkNewProfile(phone, '', '', '手动清除自动填写后仍然保留自己的预约权限');
   await desktop.locator('#manage').click();
   await desktop.locator('#adminCode').fill(admin);
   await desktop.locator('#adminLogin button.primary').click();
+  await desktop.locator('.actions [data-act="adminOut"]').waitFor();
+  await desktop.locator('dialog .modal-head [data-act="close"]').click();
+  await desktop.locator(otherEvent + ':not(.mine)').click();
+  await desktop.locator('dialog [data-act="edit"]').click();
+  await checkProfile(form, otherPerson, otherContact, '管理员代改须显示该预约的联系人');
+  await form.locator('[name="purpose"]').fill('代改会议事由');
+  await form.locator('#availability.good').waitFor();
+  await mutation(desktop, 'save', form.getByRole('button', {name: '保存修改'}));
+  await desktop.locator(otherEvent + ':not(.mine)').filter({hasText:'代改会议事由'}).waitFor();
+  await checkNewProfile(desktop, person, contact, '管理员代改不应覆盖本人的资料');
+  await desktop.locator('#manage').click();
   await desktop.locator('.actions [data-act="editRoom"]').click();
   await desktop.locator('[name="building"]').fill('测试楼');
   await desktop.locator('[name="number"]').fill('T101');
@@ -211,12 +264,16 @@ async function smoke(browser, url) {
   await mutation(desktop,'room',desktop.locator('#roomForm button.primary'));
   await desktop.locator('.manage-list button').filter({hasText:'已停用'}).waitFor();
   await desktop.locator('[data-act="adminOut"]').click();
+  await desktop.reload();
+  await checkNewProfile(desktop, person, contact, '管理员代改后刷新仍应保留本人资料');
   await desktop.locator('[data-act="more"]').click();
   await desktop.locator('[data-act="logout"]').click();
   await desktop.goto(url+'#join='+code);
   await desktop.locator('#shell .card').first().waitFor();
   assert.equal(new URL(desktop.url()).hash,'');
   assert.equal(await desktop.locator('.cards .card').count(),4);
+  await checkNewProfile(desktop, '', '', '退出再登录后应清空姓名和联系电话');
+  console.log('通过：电话必填、仅记住成功预约的资料、浏览器隔离、管理员代改不覆盖与退出清除。');
   console.log('通过：我的预约、改约为全天、管理员增改与停用场地、群内链接登录。');
   assert.deepEqual(errors, []);
   console.log('通过：登录、桌面预约、手机按日期和房间查询、冲突提示、原设备取消、跨端刷新及横向溢出检查。');

@@ -15,6 +15,7 @@ export const randomId = () => [...crypto.getRandomValues(new Uint8Array(32))].ma
 export const local = /^(localhost|127\.0\.0\.1|\[::1\]|10\.[\d.]+|192\.168\.[\d.]+|172\.(1[6-9]|2\d|3[01])\.[\d.]+)$/.test(location.hostname);
 const prefix = 'wh-booking-' + (local ? 'local' : 'cloud') + '-';
 export const store = {
+  key(k) { return prefix+k; },
   get(k) { try { return localStorage.getItem(prefix+k) || ''; } catch { return ''; } },
   set(k, v) { try { v ? localStorage.setItem(prefix+k, v) : localStorage.removeItem(prefix+k); return true; } catch { return false; } }
 };

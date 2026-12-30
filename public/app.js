@@ -8,12 +8,37 @@ const gate=$('#gate'), shell=$('#shell'), modal=$('#modal'), main=$('#main');
 for (const el of document.querySelectorAll('[data-icon]')) el.innerHTML=icon(el.dataset.icon);
 const defaultFilters = (d=today())=>({from:d,to:shift(d,29),q:'',room:''});
 const init=()=>({tab:'day',date:today(),room:'',filters:defaultFilters(),rooms:[],bookings:[],admin:'',demo:null});
-let s=init(), code='', device='', person='', generation=0, checkId=0, lastSync=0, toastTimer, saving=false;
+let s=init(), code='', device='', generation=0, checkId=0, lastSync=0, toastTimer, saving=false;
+let contact={name:'',phone:''};
 let loadedRange=null, detailItem=null, syncTimer;
 const weeks=installWeekSwipe(main,step=>day(shift(s.date,step*7)));
 const api=args=>s.demo?Promise.resolve().then(()=>s.demo(args)):request({code,device,admin:s.admin,...args});
 const record=id=>s.bookings.find(b=>b.id===id);
 const close=()=>{ modal.close(); modal.replaceChildren(); detailItem=null; checkId++; };
+
+// Contact details are only form defaults. Ownership uses the separate device token.
+function readContact() {
+  try {
+    const saved=JSON.parse(store.get('contact')||'null');
+    if(typeof saved?.name==='string' && saved.name.length<=24 && validPhone(saved.phone)){
+      return {name:saved.name,phone:saved.phone};
+    }
+  } catch { /* Ignore malformed local data. */ }
+  return {name:store.get('person').slice(0,24),phone:''};
+}
+function rememberContact({name,phone}) {
+  contact={name,phone};
+  if(s.demo) return true;
+  const saved=store.set('contact',JSON.stringify(contact));
+  if(saved) store.set('person','');
+  return saved;
+}
+function forgetContact() {
+  contact={name:'',phone:''};
+  if(s.demo) return true;
+  const cleared=store.set('contact','');
+  return store.set('person','') && cleared;
+}
 function toast(text) {
   const el=$('#toast');
   el.textContent=text; el.hidden=false;
@@ -52,8 +77,9 @@ function draw() {
   status(s.demo?'演示数据':'已同步');
 }
 function logout(message='') {
-  if(!s.demo){store.set('code','');store.set('person','');}
-  generation++; close(); s=init(); code=''; device=''; person=''; lastSync=0;
+  if(!s.demo) store.set('code','');
+  forgetContact();
+  generation++; close(); s=init(); code=''; device=''; lastSync=0;
   loadedRange=null; clearTimeout(syncTimer);
   main.replaceChildren(); shell.hidden=true; gate.hidden=false;
   $('#gate-error').textContent=message;
@@ -114,7 +140,7 @@ async function enter(pass,demo=false) {
   s=init(); code=pass;
   if(demo) s.demo=demoData();
   device=store.get('device')||randomId();
-  person=demo?'':store.get('person');
+  contact=demo?{name:'',phone:''}:readContact();
   try {
     if(!await refresh({enter:true})) return;
     if(!demo) {
@@ -214,7 +240,7 @@ function beginBooking(room,start,editing) {
       if(proposed<=1380){ t=proposed; break; }
     }
   }
-  const b=editing||{room:rid,date:d,start:t,end:Math.min(t+60,1440),name:person,purpose:''};
+  const b=editing||{room:rid,date:d,start:t,end:Math.min(t+60,1440),...contact,purpose:''};
   availabilitySource=null;
   bookingForm(s,b); checkSlot();
 }
@@ -231,13 +257,14 @@ async function submit(form) {
     if(form.id==='booking') {
       const b=candidate();
       if(!b.name) throw Error('请填写预约人姓名');
-      if(!validPhone(b.phone)) throw Error('请填写有效的联系电话，含 5 至 20 位数字，或将号码留空。');
+      if(!validPhone(b.phone)) throw Error('请填写有效的联系电话，需包含 5 至 20 位数字。');
       await api({action:'save',...b});
-      person=b.name;
-      if(!s.demo&&store.get('code')) store.set('person',person);
+      const own=!b.id || (detailItem?.id===b.id && detailItem.mine);
+      const remembered=!own || rememberContact(b);
       close();
       s.room=''; s.date=b.date; s.tab='day';
-      toast(s.demo?'演示已保存，未提交正式预约':(b.id?'已修改预约':'预约成功')+' · '+span(b));
+      const message=s.demo?'演示已保存，未提交正式预约':(b.id?'已修改预约':'预约成功')+' · '+span(b);
+      toast(remembered?message:message+'，本浏览器只能在当前页面记住联系信息');
       await refresh();
     } else if(form.id==='adminLogin') {
       if(!values.admin) throw Error('请输入管理口令');
@@ -274,7 +301,12 @@ const actions={
     popup('更多选项',`<div class="options">
       <button data-act="refresh">${icon('refresh')}重新同步日程</button>
       <button data-act="help">${icon('help')}使用帮助</button>
+      ${contact.name||contact.phone?`<button data-act="forgetContact">${icon('user')}清除记住的姓名和电话</button>`:''}
       <button data-act="logout">${icon('exit')}${s.demo?'退出演示':'退出登录'}</button></div>`);
+  },
+  forgetContact(){
+    close();
+    toast(forgetContact()?'已清除自动填写信息，原有预约不变':'浏览器未允许清除，请检查存储设置');
   },
   refresh:()=>{close();return refresh();},
   home:()=>{s.room='';return day(today());},
@@ -368,6 +400,9 @@ function syncIfNeeded(){
 setInterval(syncIfNeeded,30000);
 document.addEventListener('visibilitychange',syncIfNeeded);
 window.addEventListener('online',syncIfNeeded);
+window.addEventListener('storage',ev=>{
+  if(!s.demo && !shell.hidden && (ev.key===null || ev.key===store.key('contact'))) contact=readContact();
+});
 function handleInvite() {
   const invite=new URLSearchParams(location.hash.slice(1)).get('join');
   if(invite) history.replaceState(null,'',location.pathname+location.search);

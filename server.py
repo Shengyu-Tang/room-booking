@@ -186,10 +186,9 @@ def edit_booking(db, data, owner, admin):
         raise Problem("请在当天范围内选择有效时段，结束时间须晚于开始时间。")
     name = field(data, "name", "预约人")
     purpose = field(data, "purpose", "事由", 60, True)
-    # A missing field from an older client preserves the number. An explicit "" clears it.
-    phone = field(data, "phone", "联系电话", 32, True) if "phone" in data else None
-    if phone and (not re.fullmatch(r"[0-9+() #转xX-]+", phone)
-                  or not 5 <= len(re.findall(r"[0-9]", phone)) <= 20):
+    phone = field(data, "phone", "联系电话", 32)
+    if (not re.fullmatch(r"[0-9+() #转xX-]+", phone)
+            or not 5 <= len(re.findall(r"[0-9]", phone)) <= 20):
         raise Problem("请填写有效的联系电话，包含 5 至 20 位数字。")
     if not db.execute("SELECT 1 FROM rooms WHERE id=? AND active=1", (room,)).fetchone():
         raise Problem("该房间不存在或已停用。")
@@ -203,12 +202,12 @@ def edit_booking(db, data, owner, admin):
     values = (room, day.isoformat(), start, end, name, purpose)
     if bid:
         db.execute("""UPDATE bookings SET room=?, date=?, start=?, end=?, name=?, purpose=?,
-                      phone=coalesce(?,phone) WHERE id=?""", (*values, phone, bid))
+                      phone=? WHERE id=?""", (*values, phone, bid))
     else:
         bid = secrets.token_hex(16)
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         db.execute("""INSERT INTO bookings (id,room,date,start,end,name,purpose,owner,created,phone)
-                      VALUES (?,?,?,?,?,?,?,?,?,?)""", (bid, *values, owner, now, phone or ""))
+                      VALUES (?,?,?,?,?,?,?,?,?,?)""", (bid, *values, owner, now, phone))
     return {"id": bid}
 
 

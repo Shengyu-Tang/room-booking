@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, redirect_stdout
 from datetime import datetime, timedelta
+import hashlib
 from http.client import HTTPConnection
 from io import StringIO
 import json
@@ -37,7 +38,7 @@ class RoomTests(unittest.TestCase):
         self.first = self.day.isoformat()
         self.second = (self.day + timedelta(days=1)).isoformat()
         self.booking = {"action": "save", "room": "a104", "date": self.first,
-                        "start": 540, "end": 600, "name": "小甲"}
+                        "start": 540, "end": 600, "name": "小甲", "phone": "12345#12"}
         self.query = {"action": "list", "from": self.first, "to": self.second}
 
     def request(self, path, body=None, mime="application/json"):
@@ -118,7 +119,7 @@ class RoomTests(unittest.TestCase):
         self.assertEqual(mine["id"], saved["id"])
         self.assertEqual(set(mine), {"id", "room", "date", "start", "end", "name",
                                      "purpose", "mine", "created", "hasPhone"})
-        self.assertIs(mine["hasPhone"], False)
+        self.assertIs(mine["hasPhone"], True)
         self.assertTrue(mine["mine"])
         self.assertFalse(other["mine"])
         self.assertEqual(mine["name"], "小甲")
@@ -134,18 +135,22 @@ class RoomTests(unittest.TestCase):
                 date TEXT NOT NULL, start INTEGER NOT NULL, end INTEGER NOT NULL,
                 name TEXT NOT NULL, purpose TEXT NOT NULL, owner BLOB NOT NULL,
                 created TEXT NOT NULL, CHECK(0 <= start AND start < end AND end <= 1440))""")
-            db.execute("""INSERT INTO bookings VALUES
-                       ('old','a104',?,540,600,'小甲','原预约',?, '2026-01-01T00:00:00Z')""",
-                       (self.first, bytes(32)))
+            owner = hashlib.sha256(bytes.fromhex("a1" * 32)).digest()
+            db.executemany("""INSERT INTO bookings VALUES
+                           (?,'a104',?,540,600,'小甲','原预约',?, '2026-01-01T00:00:00Z')""",
+                           [("old", self.first, owner), ("old2", self.second, owner)])
         initialize(old)
         self.http.database = old
+        self.ok({"action": "cancel", "id": "old2"})
         saved, = self.ok(self.query)["bookings"]
         self.assertEqual((saved["id"], saved["purpose"], saved["created"]),
                          ("old", "原预约", "2026-01-01T00:00:00Z"))
         self.assertIs(saved["hasPhone"], False)
         request = {"action": "contact", "id": "old"}
         self.assertEqual(self.ok(request), {"phone": ""})
-        self.ok(self.booking, id="old", admin="管理", phone="12345")
+        self.fail("validation", self.booking, id="old", phone="", purpose="未补电话")
+        self.assertEqual(self.ok(self.query)["bookings"], [saved])
+        self.ok(self.booking, id="old", phone="12345")
         initialize(old)
         self.assertEqual(self.ok(request), {"phone": "12345"})
         self.fail("conflict", self.booking)
@@ -177,22 +182,33 @@ class RoomTests(unittest.TestCase):
         self.ok({"action": "cancel", "id": bid})
         self.fail("permission", request)
 
-    def test_edit_phone_and_legacy_clients(self):
-        bid = self.ok(self.booking, phone="12345#12")["id"]
+    def test_phone_required_for_new_and_updated_bookings(self):
+        missing = self.booking.copy()
+        del missing["phone"]
+        self.fail("validation", missing)
+        bid = self.ok(self.booking)["id"]
+        self.fail("validation", missing, id=bid)
+        self.fail("validation", missing, id=bid, device="b2" * 32, admin="管理")
+        self.fail("permission", missing, id=bid, device="b2" * 32)
+        self.assertEqual(self.ok({"action": "contact", "id": bid}), {"phone": "12345#12"})
+
+    def test_edit_phone(self):
+        bid = self.ok(self.booking)["id"]
         request = {"action": "contact", "id": bid}
         self.ok(self.booking, id=bid, purpose="更新事由")
         self.ok(self.booking, id=bid, device="b2" * 32, admin="管理")
         self.fail("permission", self.booking, id=bid, device="b2" * 32, phone="")
         self.assertEqual(self.ok(request), {"phone": "12345#12"})
-        for number in ("12345", "12345x123", "12345X123", "1" * 20 + "-" * 12, "", "   "):
+        for number in ("12345", "12345x123", "12345X123", "1" * 20 + "-" * 12):
             with self.subTest(number=number):
                 self.ok(self.booking, id=bid, phone=number)
                 self.assertEqual(self.ok(request), {"phone": number.strip()})
-                self.assertIs(self.ok(self.query)["bookings"][0]["hasPhone"], bool(number.strip()))
+                self.assertIs(self.ok(self.query)["bookings"][0]["hasPhone"], True)
 
     def test_invalid_phone_not_saved(self):
         bid = self.ok(self.booking, phone="12345")["id"]
-        for number in (None, 12345, True, [], {}, "1234", "++-#", "1" * 21, "1" * 20 + "-" * 13,
+        for number in ("", "  ", "\t　", None, 12345, True, [], {}, "1234", "++-#",
+                       "1" * 21, "1" * 20 + "-" * 13,
                        "12345a", "12345\n67", "12345.6", "12345/6", "１２３４５", "12345（6）"):
             with self.subTest(number=number):
                 self.fail("validation", self.booking, date=self.second, phone=number)
@@ -215,6 +231,7 @@ class RoomTests(unittest.TestCase):
         bid = self.ok(self.booking)["id"]
         other = {"device": "ff" * 32, "id": bid}
         self.fail("permission", self.booking, **other)
+        self.fail("permission", self.booking, **other, action="cancel")
         self.fail("permission", {"action": "cancel"}, **other)
         self.ok(self.booking, **other, admin="管理", name="代为调整")
         self.assertTrue(self.ok(self.query)["bookings"][0]["mine"])

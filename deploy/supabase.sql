@@ -204,23 +204,21 @@ begin
        or person ~ '[[:cntrl:]]' or reason ~ '[[:cntrl:]]' then
       return '{"error":"预约人限 1 至 24 字，事由最多 60 字","kind":"validation"}';
     end if;
-    -- 旧版客户端不传 phone，改约时保留。传空字符串表示主动清除。
-    if payload ? 'phone' then
-      contact_number := regexp_replace(payload->>'phone', '^[[:space:]　]+|[[:space:]　]+$', '', 'g');
-      if jsonb_typeof(payload->'phone') is distinct from 'string'
-         or char_length(contact_number) > 32 or contact_number ~ '[^0-9+() #转xX-]'
-         or (contact_number <> '' and char_length(regexp_replace(contact_number, '[^0-9]', '', 'g')) not between 5 and 20) then
-        return '{"error":"联系电话须含 5 至 20 位数字，也可留空","kind":"validation"}';
-      end if;
+    -- 只校验本次新建或改约。已有无号码记录仍可查看和取消。
+    contact_number := regexp_replace(payload->>'phone', '^[[:space:]　]+|[[:space:]　]+$', '', 'g');
+    if jsonb_typeof(payload->'phone') is distinct from 'string'
+       or char_length(contact_number) > 32 or contact_number ~ '[^0-9+() #转xX-]'
+       or char_length(regexp_replace(contact_number, '[^0-9]', '', 'g')) not between 5 and 20 then
+      return '{"error":"联系电话必填，需包含 5 至 20 位数字","kind":"validation"}';
     end if;
     perform 1 from room_private.rooms r where r.id = room_id and r.active for share;
     if not found then return '{"error":"房间不存在或已停用","kind":"validation"}'; end if;
     if item_id is null then
       insert into room_private.bookings (room, day, starts, ends, name, purpose, phone, device_hash)
-      values (room_id, first_day, start_min, end_min, person, reason, coalesce(contact_number,''), token) returning id into item_id;
+      values (room_id, first_day, start_min, end_min, person, reason, contact_number, token) returning id into item_id;
     else
       update room_private.bookings b set room = room_id, day = first_day, starts = start_min,
-        ends = end_min, name = person, purpose = reason, phone = coalesce(contact_number,b.phone)
+        ends = end_min, name = person, purpose = reason, phone = contact_number
       where b.id = item_id and b.day >= (now() at time zone 'Asia/Shanghai')::date
         and (is_admin or b.device_hash = token);
       if not found then return denied; end if;

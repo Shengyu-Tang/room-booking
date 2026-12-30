@@ -14,7 +14,7 @@ export function popup(title,content) {
 export function validPhone(value) {
   if (typeof value!=='string') return false;
   const phone=value.trim();
-  if (!phone) return true;
+  if (!phone) return false;
   if (phone.length>32 || /[^0-9+() #转xX-]/.test(phone)) return false;
   const count=phone.replace(/\D/g,'').length;
   return count>=5 && count<=20;
@@ -65,11 +65,11 @@ export function bookingForm(s,b) {
       <select name="end" aria-label="结束时间">${timeOptions(b.end,true)}</select>
     </div>
     <div id="availability" aria-live="polite"></div>
-    <label>预约人<input autocomplete="name" name="name" maxlength="24" required placeholder="请填写真实姓名" value="${e(b.name)}"></label>
-    <label>联系电话 <small>选填，持群口令者可在详情中查看</small>
-      <input name="phone" type="tel" maxlength="32" autocomplete="tel" placeholder="手机或座机，分机可写「转 123」" value="${e(b.phone)}"></label>
+    <label>预约人 <small>必填</small><input autocomplete="name" name="name" maxlength="24" required placeholder="请填写真实姓名" value="${e(b.name)}"></label>
+    <label>联系电话 <small>必填，持群口令者可在详情中查看</small>
+      <input name="phone" type="tel" required maxlength="32" autocomplete="tel" placeholder="手机或座机，分机可写「转 123」" value="${e(b.phone)}"></label>
     <label>预约事由 <small>选填</small><input name="purpose" maxlength="60" placeholder="例如，项目会议" value="${e(b.purpose)}"></label>
-    <div class="sub">请勿在事由中填写敏感内容。改约或取消请使用本浏览器。</div>
+    <div class="sub">${b.id&&!b.mine?'代改他人预约不会更改你的自动填写信息。':s.demo?'演示仅在当前页面记住姓名和电话。':'下次自动填写姓名和电话，可在「…」中清除。'}</div>
     <div class="actions"><button class="outline" type="button" data-act="close">返回</button>
       <button class="primary" type="submit" disabled>${b.id?'保存修改':'确认预约'}</button></div>
   </form>`);
@@ -127,8 +127,9 @@ export function roomForm(r={active:true}) {
 export function help(){
   popup('使用帮助',`<div class="guide">
     <h3>怎样预约？</h3><p>在手机上左右滑动日期栏即可切换周。选日期和房间，点「预约」或空闲时间条。可选全天、上午、下午、晚上，也可按 15 分钟调整起止时间。全天指当天 00:00 至 24:00。</p>
-    <h3>怎样联系预约人？</h3><p>点预约记录查看姓名和事由。联系电话选填，持有群口令的人可以在预约详情里查看。点击号码可拨打主号，接通后再输入分机。「预约查询」支持按时间范围、房间号、姓名或事由筛选。</p>
-    <h3>怎样改约或取消？</h3><p>在原浏览器打开「我的预约」并选择记录。换设备、清空浏览器数据或使用无痕模式后，请联系管理员处理。</p>
+    <h3>怎样联系预约人？</h3><p>点预约记录查看姓名和事由。姓名与联系电话必填，持有群口令的人可以在预约详情里查看。点击号码可拨打主号，接通后再输入分机。「预约查询」支持按时间范围、房间号、姓名或事由筛选。</p>
+    <h3>怎样清除自动填写信息？</h3><p>本浏览器在预约成功后记住姓名和电话。点右上角「…」选择「清除记住的姓名和电话」，或退出登录。清除自动填写信息不会删除预约或改变操作权限。</p>
+    <h3>谁能改约或取消？</h3><p>普通成员只能管理本浏览器提交的预约，填写相同的姓名和号码不会获得其他浏览器的权限。共用同一浏览器的人也共用这些权限。换设备或清空浏览器数据后，请联系管理员协助。旧预约仍能查看和取消，改约时须补齐电话。</p>
     <h3>如何放到手机桌面？</h3><p>在手机系统浏览器打开，在分享或菜单中选择「添加到主屏幕」。若提示输入口令，请使用群内口令。不同浏览器和桌面快捷方式可能不共享记录归属。</p>
     <h3>群口令可以分享吗？</h3><p>仅限群内使用。姓名由预约人填写，系统不核验真实身份。公用设备请退出登录。</p></div>`);
 }

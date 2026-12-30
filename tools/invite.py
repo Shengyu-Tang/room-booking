@@ -82,7 +82,7 @@ def poster(code):
     draw.rectangle(coords(291, 335, 789, 1010), fill="white")
     draw.rectangle(coords(202, 424, 878, 922), fill="white")
     label("微信扫码查询或长按识别", 540, 1080, 53, INK, "msyhbd.ttc")
-    label("填写姓名，选择房间和时段，冲突自动提醒", 540, 1161, 36, SLATE)
+    label("首次填写姓名和电话，下次自动填入", 540, 1161, 36, SLATE)
 
     draw.rounded_rectangle(coords(76, 1231, 1004, 1323), 25*SCALE, fill="#F1F3FF")
     draw.arc(coords(139, 1255, 163, 1285), 180, 360, fill=INDIGO, width=4*SCALE)
