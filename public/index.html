@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://kxpyytiefrtzaosfpdst.supabase.co; script-src 'self'">
+  <title>西海岸场地预约</title>
+  <link rel="icon" href="./logo.svg">
+  <link rel="apple-touch-icon" href="./logo-192.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./mobile.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <div id="gate" class="gate">
+    <div class="welcome">
+      <div class="coast" aria-hidden="true"></div>
+      <div class="welcome-content">
+        <div class="brand"><img src="./logo.svg" alt="" width="43" height="43">西海岸场地预约</div>
+        <h1>欢迎使用</h1>
+        <p>查空闲、看日程、预约会议室</p>
+        <form id="enter">
+          <label for="code">群口令</label>
+          <div class="control secret"><span data-icon="key"></span>
+            <input type="password" id="code" maxlength="128" placeholder="请输入群内分享的口令" required autocomplete="off" autocapitalize="off" spellcheck="false">
+            <button type="button" data-act="reveal" data-id="code" aria-label="显示口令" class="icon" data-icon="eye"></button>
+          </div>
+          <label class="check"><input type="checkbox" id="remember" checked>在此设备记住口令</label>
+          <div class="error" role="alert" id="gate-error"></div>
+          <button class="primary wide" id="enter-btn">进入预约系统 <span data-icon="arrow"></span></button>
+        </form>
+        <div class="gate-links"><button class="link" data-act="instructions">如何获取口令？</button>
+        <button class="link" data-act="demo">体验演示 <span data-icon="chevron"></span></button></div>
+        <noscript>请使用开启了 JavaScript 的浏览器。</noscript>
+      </div>
+    </div>
+  </div>
+  <div id="shell" hidden>
+    <div id="notice" hidden></div>
+    <header>
+      <div class="head wrap">
+        <button class="brand" data-act="home"><img src="./logo.svg" alt="" width="36" height="36">西海岸场地预约</button>
+        <nav aria-label="主导航">
+          <button data-act="tab" data-id="day"><span data-icon="calendar"></span>场地日程</button>
+          <button data-act="tab" data-id="query"><span data-icon="search"></span>预约查询</button>
+          <button data-act="tab" data-id="mine"><span data-icon="user"></span>我的预约</button>
+        </nav>
+        <div class="settings">
+          <button class="plain" data-act="manage" id="manage"><span data-icon="shield"></span>管理</button>
+          <button data-act="more" class="icon" aria-label="更多选项" data-icon="more"></button>
+        </div>
+      </div>
+    </header>
+    <main id="main" class="wrap"></main>
+    <footer class="wrap"><span>全部时间均为北京时间</span><button class="link" data-act="help">使用帮助</button></footer>
+  </div>
+  <dialog id="modal" aria-labelledby="modal-title"></dialog>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

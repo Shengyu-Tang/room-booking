@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 310 200">
+  <defs>
+    <linearGradient id="wall" x2=".8" y2=".5">
+      <stop stop-color="#d2b9f1"/><stop offset="1" stop-color="#f8e5ff"/>
+    </linearGradient>
+    <linearGradient id="glass" x2="0" y2="1">
+      <stop stop-color="#ad9ae8"/><stop offset=".56" stop-color="#ffb8d5"/><stop offset="1" stop-color="#ffe4cd"/>
+    </linearGradient>
+    <linearGradient id="floor" x2=".2" y2="1">
+      <stop stop-color="#b49bda"/><stop offset="1" stop-color="#f6d9f0"/>
+    </linearGradient>
+    <linearGradient id="seat" x2=".28" y2="1">
+      <stop stop-color="#b092ea"/><stop offset="1" stop-color="#8656c5"/>
+    </linearGradient>
+    <linearGradient id="table">
+      <stop stop-color="#fff6ea"/><stop offset="1" stop-color="#ffe0bd"/>
+    </linearGradient>
+    <g id="chair">
+      <path d="M11 28 6 53m24-25 6 25m0-26 10 21" fill="none" stroke="#5d427f" stroke-width="3.5" stroke-linecap="round"/>
+      <path d="M8 23h33q10 0 9 7-2 6-43 5z" fill="#71429d"/>
+      <path d="M2 9Q0 0 14 0h7q11 0 12 9l3 21-4 5H15q-9 0-10-8z" fill="#5f3f93"/>
+      <path d="M0 10Q-1 2 9 2h10q9 0 10 9l4 24H13q-8 0-9-8z" fill="url(#seat)"/>
+      <path d="M1 6q2-4 9-4h8q7 0 10 6" stroke="#e6c3f6" stroke-width="2" fill="none"/>
+    </g>
+  </defs>
+  <path fill="url(#wall)" d="M0 0h310v200H0z"/>
+  <path fill="#9a7abd" d="M0 118h310v8H0z"/>
+  <path fill="url(#floor)" d="M0 124h310v76H0z"/>
+  <path fill="#ffeadb" opacity=".5" d="M99 119h49L44 200H0v-12zm62 0h48l-90 81H65zm58 0h53l-67 81h-68z"/>
+  <path fill="#a085c4" d="M91 0h188v123H91z"/>
+  <path fill="#fffcfc" d="M96 0h178v123H96z"/>
+  <path fill="url(#glass)" d="M103 0h164v115H103z"/>
+  <circle cx="213" cy="46" r="22" fill="#fff9d9"/>
+  <path fill="#ffe1e3" d="M103 53q9-12 27-7 19-22 42 0 13-2 28 7zm125-25q6-8 19-8 6-9 20-11v19z"/>
+  <path fill="#c4a8eb" d="M103 84q30-33 67-17 11-6 23 3 32-22 74-8v53H103z"/>
+  <path fill="#a08bdb" d="M103 85q51-21 82 1 29 0 49-12 18-9 33-4v45H103z"/>
+  <path fill="#7967ba" d="M103 115V90h24V80h15v17h21v-9h12v11h22v-7h20v-9h15v10h35v22z"/>
+  <path fill="#fffaf8" d="M151 0h7v117h-7zm61 0h7v117h-7zM103 78h164v4H103z"/>
+  <path fill="#b79dd5" d="M151 0h2v115h-2zm61 0h2v115h-2z"/>
+  <path fill="#fff4fd" opacity=".35" d="m274 42 36-18v65l-36 27zM91 37 0 76v42h91z"/>
+  <path fill="#8361b1" d="M0 27h80v57H0z"/>
+  <path fill="#fdfbfe" d="M0 23h76v57H0z"/>
+  <path fill="#fcd0dc" d="M0 27h72v49H0z"/>
+  <circle cx="25" cy="43" r="10" fill="#fff8df"/>
+  <path fill="#b889ce" d="M0 65q20-13 33-10l19-18 20 16v23H0z"/>
+  <path fill="#9063ad" d="M0 50q28 0 43 19l29-14v21H0z"/>
+  <path stroke="#624b84" stroke-width="2" d="M117 0v21m56-21v29"/>
+  <circle cx="117" cy="27" r="9" fill="#fffde2"/>
+  <circle cx="173" cy="35" r="12" fill="#fffde2"/>
+  <path fill="#9c64bd" d="M103 29q2-13 14-13 11 0 14 13zm52 8q2-16 18-16 15 0 18 16z"/>
+  <path fill="#d99672" d="M0 99h82v35H0z"/>
+  <path fill="#ffce99" d="M0 97h83v6H0z"/>
+  <path fill="#ffb886" d="M0 103h70v31H0z"/>
+  <path stroke="#db9574" stroke-width="2" d="M32 103v31m-7-25v6m15-6v6"/>
+  <path d="M8 95h29m-25-5h30" stroke="#965fb1" stroke-width="5"/>
+  <path d="M12 90h32" stroke="#fff7dd" stroke-width="5"/>
+  <path fill="#43807f" d="M285 117q-19-9-42-44 30 7 42 44m0-7q-18-35-7-64 18 26 7 64m1 6q3-38 24-46v15q-8 16-24 31"/>
+  <path fill="#77be9e" d="M288 96q-7-42 18-62 4 37-18 62m-3 24q-35 2-48-20 37 2 48 20m5-1q7-16 20-19v12z"/>
+  <path fill="#fff5f2" d="M268 117h37l-6 30q-13 5-25 0z"/>
+  <path fill="#ddc4ed" d="M295 117h10l-6 30q-4 3-11 2z"/>
+  <ellipse cx="149" cy="173" rx="146" ry="19" fill="#7f55a6" opacity=".32"/>
+  <use href="#chair" transform="translate(130 93) scale(-1 1)"/>
+  <use href="#chair" transform="translate(185 93) scale(-1 1)"/>
+  <use href="#chair" transform="translate(238 93) scale(-1 1)"/>
+  <use href="#chair" transform="translate(275 114) scale(-1.17 1.17)"/>
+  <path d="M57 154 44 200h11l17-46zm169 0 11 32h11l-7-32z" fill="#754f73"/>
+  <path fill="#c8877d" d="M39 157h218v10H39z"/>
+  <path fill="url(#table)" d="M39 157 85 119h153l19 38z"/>
+  <path fill="#fff" d="M39 157 85 119h62l-34 38z"/>
+  <path fill="#e8b69d" d="m149 146 18-10 32 5-11 7z"/>
+  <path fill="#87609e" d="m143 125 31-2 11 20-31 2z"/>
+  <path fill="#c29eda" d="m154 145 31-2 18-1-17 4-29 1z"/>
+  <path fill="#c494e7" d="m90 137 14-8 23 2-12 9z"/>
+  <path fill="#fff" d="m93 136 11-7 23 2-12 7z"/>
+  <path fill="#62658a" d="m213 129 8-17h21l-8 17z"/>
+  <path fill="#ada5d2" d="m213 129 21-1-5 3h-25z"/>
+  <use href="#chair" transform="translate(5 123) scale(1.43)"/>
+  <use href="#chair" transform="translate(80 144) scale(1.7)"/>
+  <use href="#chair" transform="translate(228 144) scale(-1.7 1.7)"/>
+</svg>
