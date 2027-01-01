@@ -7,3 +7,8 @@ node_modules/
 outputs/
 .DS_Store
 Thumbs.db
+*.room
+*private*.pem
+archive-deploy*
+readonly-token
+restore-*.sql

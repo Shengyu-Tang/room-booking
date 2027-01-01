@@ -1,0 +1,35 @@
+name: Room booking checks and encrypted backup
+on:
+  schedule:
+    - cron: '23 0,6,12,18 * * *'
+  workflow_dispatch:
+    inputs:
+      extra_copy:
+        description: '额外保存一份当前快照'
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: room-booking-operations
+  cancel-in-progress: false
+jobs:
+  monitor:
+    if: github.repository == 'Shengyu-Tang/room-booking' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check services and verify the daily archive
+        env:
+          ROOM_ARCHIVE_SSH: ${{ secrets.ROOM_ARCHIVE_SSH }}
+          ROOM_ARCHIVE_READ: ${{ secrets.ROOM_ARCHIVE_READ }}
+          GITHUB_TOKEN: ${{ github.token }}
+          EXTRA_COPY: ${{ inputs.extra_copy }}
+        run: node ops/monitor.mjs

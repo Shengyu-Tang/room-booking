@@ -22,6 +22,8 @@
 
 ## 维护与测试
 
+- [运行状态](https://shengyu-tang.github.io/room-booking/status.html)显示预约网站、数据库和备份的最近巡检结果。管理员可在「场地管理」中打开。[巡检和恢复说明](ops/README.md)包括手动追加快照、检查失败和恢复到空库的方法。
+
 - `public/` 是 GitHub Pages 站点。提交到 main 时，GitHub Actions 运行测试，成功后发布这个目录。只使用原生浏览器功能和本地资源，无需 npm 构建。
 - 正式预约保存在 Supabase，安装、权限和口令轮换见[部署说明](deploy/supabase.md)。更换项目时需同步修改 `public/config.js` 和 `public/index.html` 中的 CSP `connect-src`。数据库变更需单独部署。
 - `python -B server.py` 启动独立本地版，要求 Python 3.10+。用浏览器访问 http://127.0.0.1:8000/ 。首次启动生成 `.local/credentials.json`，可用环境变量 `ROOM_CODE` 和 `ROOM_ADMIN` 替代。局域网内可指定 `--host 0.0.0.0`，仅在可信网络中使用 HTTP。SQLite 数据与正式站点相互独立。

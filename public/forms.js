@@ -110,7 +110,8 @@ export function manager(s) {
     <button type="button" data-act="reveal" data-id="adminCode" aria-label="显示口令" class="icon">${icon('eye')}</button></div></label>
     <p class="sub">管理员可维护房间、修改或取消所有预约。刷新页面后需重新验证。</p>
     <button class="primary wide">进入管理</button></form>`);
-  popup('场地管理',`<p class="sub">当前可在日程或查询结果中修改、取消任意预约。</p>
+  popup('场地管理',`<p class="sub">当前可在日程或查询结果中修改、取消任意预约。
+    ${location.hostname==='shengyu-tang.github.io'?'<a href="./status.html" target="_blank" rel="noopener noreferrer">查看运行状态和备份时间</a>':''}</p>
     <div class="manage-list">${s.rooms.map(r=>`<button data-act="editRoom" data-id="${e(r.id)}">${img(r)}<b>${roomName(r)}</b><small>${r.active?'启用中':'已停用'}</small>${icon('edit')}</button>`).join('')}</div>
     <div class="actions"><button class="outline" data-act="adminOut">退出管理</button>
     <button class="primary" data-act="editRoom">${icon('plus')}新增房间</button></div>`);
